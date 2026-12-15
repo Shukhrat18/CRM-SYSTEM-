@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="tg">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DomPay CRM v2</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--pr:#2563eb;--ok:#22c55e;--err:#ef4444;--warn:#f59e0b;--bg:#f1f5f9;--txt:#1e293b;--mut:#64748b;--brd:#e2e8f0;--card:#fff}
+body{font-family:'Segoe UI',sans-serif;background:var(--bg);color:var(--txt)}
+/* SIDEBAR */
+.sb{position:fixed;left:0;top:0;width:215px;height:100vh;background:linear-gradient(180deg,#1e3a5f,#0f172a);z-index:100;overflow-y:auto;transition:width .3s}
+.sb-logo{padding:16px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;align-items:center;gap:9px}
+.sb-logo h1{color:#fff;font-size:1.1rem;white-space:nowrap}
+.nl{padding:8px 14px 3px;font-size:.65rem;color:rgba(255,255,255,.35);text-transform:uppercase;letter-spacing:1px}
+.ni{display:flex;align-items:center;gap:9px;padding:10px 14px;cursor:pointer;color:rgba(255,255,255,.65);transition:all .2s;border-left:3px solid transparent;font-size:.86rem;white-space:nowrap}
+.ni:hover{background:rgba(255,255,255,.07);color:#fff}
+.ni.on{background:rgba(37,99,235,.25);color:#fff;border-left-color:#3b82f6}
+.nic{font-size:1rem;width:20px;text-align:center;flex-shrink:0}
+/* MAIN */
+.main{margin-left:215px;min-height:100vh}
+.topbar{background:#fff;padding:11px 20px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 1px 4px rgba(0,0,0,.07);position:sticky;top:0;z-index:50;gap:10px}
+.tb-t{font-size:1.1rem;font-weight:700;min-width:0}
+.tb-r{display:flex;align-items:center;gap:9px;flex-shrink:0}
+.cnt{padding:18px}
+/* STATS */
+.sg{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:18px}
+.sc{background:#fff;border-radius:11px;padding:14px;box-shadow:0 2px 7px rgba(0,0,0,.06);border-left:4px solid #e2e8f0;transition:transform .2s;cursor:default}
+.sc:hover{transform:translateY(-2px)}
+.sc.bl{border-color:#3b82f6}.sc.gr{border-color:#22c55e}.sc.rd{border-color:#ef4444}
+.sc.yw{border-color:#f59e0b}.sc.pu{border-color:#8b5cf6}.sc.cy{border-color:#06b6d4}
+.sc-ic{font-size:1.4rem;margin-bottom:5px}
+.sc-n{font-size:1.5rem;font-weight:800;margin:2px 0}
+.sc-l{font-size:.75rem;color:var(--mut)}
+/* GRID */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+/* CARD */
+.card{background:#fff;border-radius:11px;padding:16px;box-shadow:0 2px 7px rgba(0,0,0,.06)}
+.ct{font-size:.92rem;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:6px}
+/* TABLE */
+.tw{overflow-x:auto;border-radius:7px}
+table{width:100%;border-collapse:collapse;font-size:.82rem}
+th{padding:8px 10px;text-align:left;font-weight:600;color:var(--mut);font-size:.75rem;border-bottom:2px solid var(--brd);background:#f8fafc;white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--brd);vertical-align:middle}
+tr:hover td{background:#f8fafc}
+/* BUTTONS */
+.btn{padding:7px 14px;border:none;border-radius:7px;cursor:pointer;font-size:.82rem;font-weight:500;transition:all .2s;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.btn:hover{transform:translateY(-1px);box-shadow:0 3px 9px rgba(0,0,0,.12)}
+.bp{background:var(--pr);color:#fff}.bs{background:var(--ok);color:#fff}
+.bd{background:var(--err);color:#fff}.bw{background:var(--warn);color:#fff}
+.bo{background:#fff;border:2px solid var(--brd);color:var(--txt)}
+.bsm{padding:4px 9px;font-size:.76rem}
+/* BADGES */
+.badge{padding:2px 8px;border-radius:20px;font-size:.7rem;font-weight:600;display:inline-block;white-space:nowrap}
+.b-free{background:#dcfce7;color:#16a34a}.b-sold{background:#fee2e2;color:#dc2626}
+.b-book{background:#fef9c3;color:#ca8a04}.b-debt{background:#dbeafe;color:#1d4ed8}
+.b-act{background:#eff6ff;color:#2563eb}.b-done{background:#dcfce7;color:#16a34a}
+.b-can{background:#fee2e2;color:#dc2626}
+/* FORM */
+.fg{display:flex;flex-direction:column;gap:4px;margin-bottom:11px}
+.fg label{font-size:.8rem;font-weight:500;color:var(--mut)}
+.fg input,.fg select,.fg textarea{padding:9px 11px;border:2px solid var(--brd);border-radius:7px;font-size:.87rem;outline:none;transition:border-color .2s;font-family:inherit;width:100%;background:#fff}
+.fg input:focus,.fg select:focus,.fg textarea:focus{border-color:var(--pr)}
+.fg .hint{font-size:.72rem;color:var(--mut);margin-top:2px}
+.fr{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:9px}
+/* MODAL */
+.mo{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:999;padding:14px}
+.mo.show{display:flex}
+.mb{background:#fff;border-radius:13px;width:100%;max-width:580px;max-height:90vh;overflow-y:auto;box-shadow:0 18px 50px rgba(0,0,0,.25);animation:mIn .2s}
+@keyframes mIn{from{opacity:0;transform:scale(.93)}to{opacity:1;transform:scale(1)}}
+.mh{padding:16px 20px;border-bottom:1px solid var(--brd);display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:#fff;z-index:1}
+.mh h3{font-size:1rem;font-weight:700}
+.mc{background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--mut)}
+.mbody{padding:20px}.mfoot{padding:12px 20px;border-top:1px solid var(--brd);display:flex;gap:7px;justify-content:flex-end;flex-wrap:wrap}
+/* SHAHMATKA */
+.unit{width:50px;height:46px;border-radius:7px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:.68rem;font-weight:600;color:#fff;transition:all .15s;text-shadow:0 1px 2px rgba(0,0,0,.25);position:relative;border:2px solid transparent}
+.unit:hover{transform:scale(1.12);z-index:5;box-shadow:0 5px 14px rgba(0,0,0,.25)}
+.unit.free{background:linear-gradient(135deg,#22c55e,#16a34a)}
+.unit.sold{background:linear-gradient(135deg,#ef4444,#dc2626)}
+.unit.booked{background:linear-gradient(135deg,#f59e0b,#d97706)}
+.unit.debt{background:linear-gradient(135deg,#3b82f6,#2563eb)}
+.unit-no{font-size:.72rem;font-weight:700;line-height:1}
+.unit-r{font-size:.58rem;opacity:.9;line-height:1}
+.fr2{display:flex;align-items:center;gap:5px;margin-bottom:5px}
+.fn{width:52px;font-size:.72rem;color:var(--mut);text-align:right;flex-shrink:0;font-weight:500}
+.ur{display:flex;gap:4px;flex-wrap:wrap}
+/* UNIT DETAIL */
+.unit-info-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.uig-item{background:#f8fafc;border-radius:8px;padding:10px 12px;border:1px solid var(--brd)}
+.uig-l{font-size:.7rem;color:var(--mut);margin-bottom:2px}
+.uig-v{font-size:.9rem;font-weight:600}
+/* CHART */
+.cbw{display:flex;flex-direction:column;gap:8px}
+.bi{display:flex;align-items:center;gap:8px}
+.bl2{width:90px;font-size:.78rem;color:var(--mut);flex-shrink:0}
+.bt{flex:1;background:#f1f5f9;border-radius:20px;height:9px;overflow:hidden}
+.bf{height:100%;border-radius:20px;transition:width .5s}
+.bv{width:55px;font-size:.76rem;font-weight:600;text-align:right}
+/* TASK */
+.ti{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:8px;border:1px solid var(--brd);margin-bottom:6px;transition:all .2s}
+.ti:hover{border-color:#cbd5e1}
+.tc{width:19px;height:19px;border-radius:5px;border:2px solid var(--brd);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:.65rem;flex-shrink:0;transition:all .2s}
+.tc.ck{background:var(--ok);border-color:var(--ok);color:#fff}
+/* NOTIFY */
+.notif{position:fixed;top:16px;right:16px;padding:12px 18px;border-radius:9px;color:#fff;font-size:.85rem;font-weight:500;z-index:9999;box-shadow:0 6px 20px rgba(0,0,0,.2);animation:nIn .3s;max-width:300px}
+@keyframes nIn{from{opacity:0;transform:translateX(100%)}to{opacity:1;transform:translateX(0)}}
+.notif.ok{background:#22c55e}.notif.err{background:#ef4444}.notif.inf{background:#2563eb}.notif.warn{background:#f59e0b}
+/* SEARCH */
+.sb2{display:flex;align-items:center;gap:6px;background:#f8fafc;border:2px solid var(--brd);border-radius:8px;padding:7px 11px}
+.sb2:focus-within{border-color:var(--pr);background:#fff}
+.sb2 input{border:none;background:none;outline:none;font-size:.86rem;flex:1;min-width:0}
+/* PAGES */
+.page{display:none}.page.on{display:block}
+/* INFO BOX */
+.ib{background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 13px;font-size:.83rem;color:#1d4ed8;margin-bottom:12px}
+.ib.warn{background:#fffbeb;border-color:#fde68a;color:#92400e}
+.ib.green{background:#f0fdf4;border-color:#bbf7d0;color:#065f46}
+/* AVATAR */
+.av{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#8b5cf6);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.8rem;flex-shrink:0}
+/* SMS */
+.sms-i{background:#f8fafc;border-radius:8px;padding:11px;margin-bottom:8px;border-left:4px solid var(--warn)}
+/* EMPTY */
+.empty{text-align:center;padding:32px;color:var(--mut)}
+.empty-ic{font-size:2.5rem;margin-bottom:8px}
+/* PROGRESS BAR */
+.pgw{background:#f1f5f9;border-radius:20px;height:6px;overflow:hidden;margin-top:4px}
+.pgf{height:100%;border-radius:20px}
+/* DIVIDER */
+.divider{border:none;border-top:1px solid var(--brd);margin:14px 0}
+/* MOBILE */
+@media(max-width:768px){
+  .sb{width:54px}.sb-logo h1,.ni span,.nl{display:none}.ni{padding:11px;justify-content:center}
+  .main{margin-left:54px}.g2,.g3{grid-template-columns:1fr}.sg{grid-template-columns:repeat(2,1fr)}
+  .unit{width:38px;height:36px}.unit-r{display:none}.fn{width:30px;font-size:.66rem}.cnt{padding:11px}
+}
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<div class="sb">
+  <div class="sb-logo"><span style="font-size:1.4rem">🏠</span><h1>DomPay CRM</h1></div>
+  <div style="padding:5px 0">
+    <div class="nl">Асосӣ</div>
+    <div class="ni on" onclick="go('dashboard')"><span class="nic">📊</span><span>Дашборд</span></div>
+    <div class="ni" onclick="go('shahmatka')"><span class="nic">🏢</span><span>Шахматка</span></div>
+    <div class="ni" onclick="go('contracts')"><span class="nic">📋</span><span>Шартномаҳо</span></div>
+    <div class="ni" onclick="go('clients')"><span class="nic">👥</span><span>Мизоҷон</span></div>
+    <div class="nl">Молия</div>
+    <div class="ni" onclick="go('finance')"><span class="nic">💰</span><span>Пардохтҳо</span></div>
+    <div class="ni" onclick="go('schedule')"><span class="nic">📅</span><span>Ҷадвал</span></div>
+    <div class="nl">Иловагӣ</div>
+    <div class="ni" onclick="go('tasks')"><span class="nic">✅</span><span>Вазифаҳо</span></div>
+    <div class="ni" onclick="go('analytics')"><span class="nic">📈</span><span>Аналитика</span></div>
+    <div class="ni" onclick="go('sms')"><span class="nic">📱</span><span>SMS</span></div>
+    <div class="ni" onclick="go('settings')"><span class="nic">⚙️</span><span>Танзимот</span></div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="topbar">
+    <div class="tb-t" id="pgT">📊 Дашборд</div>
+    <div class="tb-r">
+      <button class="btn bp bsm" onclick="addNew()">➕ Илова</button>
+      <div style="position:relative;cursor:pointer" onclick="go('schedule')">
+        <span style="font-size:1.3rem">🔔</span>
+        <span id="nBadge" style="position:absolute;top:-4px;right:-5px;background:var(--err);color:#fff;border-radius:9px;padding:1px 5px;font-size:.65rem;font-weight:700">0</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="cnt">
+    <!-- DASHBOARD -->
+    <div class="page on" id="pg-dashboard">
+      <div class="sg" id="dSt"></div>
+      <div class="g2">
+        <div class="card"><div class="ct">📋 Охирин шартномаҳо</div>
+          <div class="tw"><table><thead><tr><th>Мизоҷ</th><th>Хона</th><th>Маблағ</th><th>Қарз</th><th>Ҳолат</th></tr></thead><tbody id="dCon"></tbody></table></div>
+        </div>
+        <div class="card"><div class="ct">📅 Пардохтҳои наздик</div><div id="dTsk"></div></div>
+      </div>
+      <div style="height:14px"></div>
+      <div class="g2">
+        <div class="card"><div class="ct">📊 Ҳолати хонаҳо</div><div class="cbw" id="dCh"></div></div>
+        <div class="card"><div class="ct">✅ Вазифаҳои кунунӣ</div><div id="dVz"></div></div>
+      </div>
+    </div>
+
+    <!-- SHAHMATKA -->
+    <div class="page" id="pg-shahmatka">
+      <div class="sg" id="shSt"></div>
+      <!-- Легенда -->
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <span class="badge b-free" style="padding:5px 11px;font-size:.78rem">🟢 Озод</span>
+          <span class="badge b-sold" style="padding:5px 11px;font-size:.78rem">🔴 Фурӯхта</span>
+          <span class="badge b-book" style="padding:5px 11px;font-size:.78rem">🟡 Банд (бронь)</span>
+          <span class="badge b-debt" style="padding:5px 11px;font-size:.78rem">🔵 Қарздор</span>
+        </div>
+        <button class="btn bo bsm" onclick="tgBF()">🏗️ Бино илова кардан</button>
+      </div>
+      <!-- Форми бино -->
+      <div id="bForm" style="display:none;margin-bottom:14px" class="card">
+        <div class="ct">🏗️ Бинои нав</div>
+        <div class="ib warn">💡 Нархи м² аз <strong>Танзимот → Нархи 1 м²</strong> автоматӣ гирифта мешавад</div>
+        <div class="fr">
+          <div class="fg"><label>Номи бино</label><input id="nb_n" placeholder="Масалан: 1-бино"></div>
+          <div class="fg"><label>Миқдори ошёна</label><input id="nb_f" type="number" value="5" min="1" max="30"></div>
+          <div class="fg"><label>Хона дар як ошёна</label><input id="nb_u" type="number" value="4" min="1" max="20"></div>
+          <div class="fg"><label>Масоҳати 1-хона (м²)</label><input id="nb_a1" type="number" value="45" placeholder="45"></div>
+          <div class="fg"><label>Масоҳати охирин (м²)</label><input id="nb_a2" type="number" value="85" placeholder="85"></div>
+          <div class="fg" style="padding-top:20px">
+            <label style="color:transparent">.</label>
+            <button class="btn bs" onclick="addBld()" style="width:100%">✅ Бино сохтан</button>
+          </div>
+        </div>
+        <!-- Пешнамоиш -->
+        <div id="bldPreview" style="margin-top:10px;font-size:.82rem;color:var(--mut)"></div>
+      </div>
+      <div id="shW"></div>
+    </div>
+
+    <!-- CONTRACTS -->
+    <div class="page" id="pg-contracts">
+      <div style="display:flex;gap:9px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
+        <div class="sb2" style="flex:1;min-width:170px"><span>🔍</span><input id="cSr" placeholder="Ном, телефон, хона..." oninput="rCon()"></div>
+        <select id="cFl" onchange="rCon()" style="padding:7px 10px;border:2px solid var(--brd);border-radius:7px;outline:none;background:#fff;font-size:.85rem">
+          <option value="">Ҳама ҳолатҳо</option>
+          <option value="active">🟢 Фаъол</option>
+          <option value="done">✅ Тамом</option>
+          <option value="cancel">❌ Бекор</option>
+        </select>
+        <button class="btn bp bsm" onclick="openAC()">➕ Шартномаи нав</button>
+      </div>
+      <div class="card"><div class="tw">
+        <table><thead><tr><th>№</th><th>Мизоҷ / Телефон</th><th>Хона / Бино</th><th>Нарх умумӣ</th><th>Пардохташуда</th><th>Қарз</th><th>Пешпардохт</th><th>Ҳолат</th><th>Амал</th></tr></thead>
+        <tbody id="cTbl"></tbody></table>
+      </div></div>
+    </div>
+
+    <!-- CLIENTS -->
+    <div class="page" id="pg-clients">
+      <div style="display:flex;gap:9px;margin-bottom:14px;flex-wrap:wrap">
+        <div class="sb2" style="flex:1;min-width:170px"><span>🔍</span><input id="clSr" placeholder="Ном ё телефон..." oninput="rCl()"></div>
+        <button class="btn bp bsm" onclick="openACl()">➕ Мизоҷи нав</button>
+      </div>
+      <div class="card"><div class="tw">
+        <table><thead><tr><th>Мизоҷ</th><th>Телефон</th><th>Хонаҳо</th><th>Нарх умумӣ</th><th>Пардохт</th><th>Қарз</th><th>% пардохт</th><th>Ҳолат</th><th></th></tr></thead>
+        <tbody id="clTbl"></tbody></table>
+      </div></div>
+    </div>
+
+    <!-- FINANCE -->
+    <div class="page" id="pg-finance">
+      <div class="sg" id="fSt"></div>
+      <div class="card">
+        <div class="ct">💰 Таърихи ҳама пардохтҳо</div>
+        <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+          <input type="month" id="fMon" onchange="rFin()" style="padding:7px;border:2px solid var(--brd);border-radius:7px;outline:none;font-size:.85rem">
+          <select id="fFlt" onchange="rFin()" style="padding:7px 10px;border:2px solid var(--brd);border-radius:7px;outline:none;background:#fff;font-size:.85rem">
+            <option value="">Ҳама намудҳо</option>
+            <option value="psh">Пешпардохт</option>
+            <option value="monthly">Моҳона</option>
+          </select>
+          <button class="btn bo bsm" onclick="document.getElementById('fMon').value='';document.getElementById('fFlt').value='';rFin()">🔄 Тоза</button>
+        </div>
+        <div class="tw"><table><thead><tr><th>Санаи</th><th>Мизоҷ</th><th>Хона</th><th>Намуд</th><th>Маблағ</th><th>Изоҳ</th><th></th></tr></thead><tbody id="fTbl"></tbody></table></div>
+      </div>
+    </div>
+
+    <!-- SCHEDULE -->
+    <div class="page" id="pg-schedule">
+      <div class="sg" id="schSt"></div>
+      <div class="ib">📅 Ҷадвали пардохтҳои ояндадор — бинед кӣ кай ва чӣ қадар бояд пардохт кунад</div>
+      <div class="card">
+        <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+          <select id="schFl" onchange="rSch()" style="padding:7px 10px;border:2px solid var(--brd);border-radius:7px;outline:none;background:#fff;font-size:.85rem">
+            <option value="all">📋 Ҳамаи пардохтҳо</option>
+            <option value="overdue">🔴 Мӯҳлат гузашта</option>
+            <option value="today">🟡 Имрӯз</option>
+            <option value="week">🟢 Ин ҳафта</option>
+          </select>
+        </div>
+        <div class="tw"><table><thead><tr><th>Мизоҷ</th><th>Телефон</th><th>Хона</th><th>Маблағи моҳона</th><th>Санаи навбатӣ</th><th>Пардохтшуда</th><th>Ҳолат</th><th>SMS</th></tr></thead><tbody id="schTbl"></tbody></table></div>
+      </div>
+    </div>
+
+    <!-- TASKS -->
+    <div class="page" id="pg-tasks">
+      <div class="card" style="margin-bottom:16px">
+        <div class="ct">➕ Вазифаи нав</div>
+        <div class="fr">
+          <div class="fg" style="grid-column:span 2"><label>Матни вазифа</label><input id="tTxt" placeholder="Вазифа..."></div>
+          <div class="fg"><label>Санаи охир</label><input type="date" id="tDt"></div>
+          <div class="fg"><label>Афзалият</label>
+            <select id="tPr"><option value="high">🔴 Баланд</option><option value="medium" selected>🟡 Миёна</option><option value="low">🟢 Паст</option></select>
+          </div>
+          <div class="fg" style="padding-top:20px"><label style="color:transparent">.</label><button class="btn bs" onclick="addTask()" style="width:100%">✅ Илова</button></div>
+        </div>
+      </div>
+      <div class="g2">
+        <div class="card"><div class="ct">⏳ Иҷронашуда (<span id="tPC">0</span>)</div><div id="tPnd"></div></div>
+        <div class="card"><div class="ct">✅ Иҷрошуда (<span id="tDC">0</span>)</div><div id="tDn"></div></div>
+      </div>
+    </div>
+
+    <!-- ANALYTICS -->
+    <div class="page" id="pg-analytics">
+      <div class="sg" id="anSt"></div>
+      <div class="g2">
+        <div class="card"><div class="ct">📊 Пардохтҳо аз рӯи моҳ</div><div class="cbw" id="anM"></div></div>
+        <div class="card"><div class="ct">🏢 Фурӯш аз рӯи биноҳо</div><div class="cbw" id="anB"></div></div>
+      </div>
+      <div style="height:14px"></div>
+      <div class="g2">
+        <div class="card"><div class="ct">💰 Тақсими маблағ</div><div class="cbw" id="anMo"></div></div>
+        <div class="card"><div class="ct">📋 Омори умумӣ</div><div id="anG"></div></div>
+      </div>
+    </div>
+
+    <!-- SMS -->
+    <div class="page" id="pg-sms">
+      <div class="ib">📱 SMS ёддоштнома — паёмҳои тайёр барои мизоҷони бо пардохти наздик</div>
+      <div class="card" style="margin-bottom
