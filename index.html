@@ -323,4 +323,1258 @@ tr:hover td{background:#f8fafc}
     <!-- SMS -->
     <div class="page" id="pg-sms">
       <div class="ib">📱 SMS ёддоштнома — паёмҳои тайёр барои мизоҷони бо пардохти наздик</div>
-      <div class="card" style="margin-bottom
+      <div class="card" style="margin-bottom:16px">
+        <div class="ct">🔍 Мизоҷони бо пардохти наздик ё гузашта</div>
+        <div id="smsCl"></div>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="page" id="pg-settings">
+      <div class="g2">
+        <div class="card">
+          <div class="ct">⚙️ Танзимоти асосӣ</div>
+          <div class="ib warn">💡 <strong>Нархи 1 м²</strong> — ин нарх ҳангоми сохтани бино автоматӣ истифода мешавад</div>
+          <div class="fg"><label>Номи ширкат / Лоиҳа</label><input id="s_co" placeholder="DomPay CRM"></div>
+          <div class="fg"><label>Телефони тамос</label><input id="s_ph" placeholder="+992..."></div>
+          <div class="fg"><label>💰 Нархи 1 м² (сомонӣ) — барои бино</label>
+            <input id="s_pr" type="number" placeholder="4200000">
+            <div class="hint" id="prHint"></div>
+          </div>
+          <div class="fg"><label>📅 Рӯзи пардохт (ҳар моҳ)</label>
+            <input id="s_day" type="number" value="15" min="1" max="28">
+            <div class="hint">Масалан: 15 → ҳар моҳ 15-ум</div>
+          </div>
+          <button class="btn bp" onclick="saveSets()">💾 Захира кардан</button>
+        </div>
+        <div class="card">
+          <div class="ct">🗃️ Маълумот ва нусхабардорӣ</div>
+          <div class="ib green">✅ Ҳамаи маълумот дар браузер (localStorage) захира мешавад</div>
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <button class="btn bo" onclick="expData()">📤 Экспорт (нусхабардорӣ) JSON</button>
+            <button class="btn bo" onclick="document.getElementById('impF').click()">📥 Импорт (барқарор кардан) JSON</button>
+            <input type="file" id="impF" accept=".json" style="display:none" onchange="impData(event)">
+            <hr class="divider">
+            <button class="btn bd" onclick="clearAll()">⚠️ Ҳамаи маълумотро тоза кардан</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /cnt -->
+</div><!-- /main -->
+
+<!-- MODAL АСОСӢ -->
+<div class="mo" id="mod"><div class="mb">
+  <div class="mh"><h3 id="mT">—</h3><button class="mc" onclick="closeM()">✕</button></div>
+  <div class="mbody" id="mB"></div>
+  <div class="mfoot" id="mF"></div>
+</div></div>
+
+<!-- MODAL ХОНА (UNIT) -->
+<div class="mo" id="uMod"><div class="mb" style="max-width:480px">
+  <div class="mh"><h3 id="uMT">—</h3><button class="mc" onclick="closeUM()">✕</button></div>
+  <div class="mbody" id="uMB"></div>
+  <div class="mfoot" id="uMF"></div>
+</div></div>
+
+<script>
+// ================================================================
+// DATABASE (localStorage)
+// ================================================================
+let DB = {
+  buildings: [],    // [{id, name, units:[{id,floor,no,rooms,area,price,status,buyer_id}]}]
+  contracts: [],    // [{id, client_name, client_phone, unit_id, unit_no, building_name, contract_date, start_date, total_price, initial_pct, months, status}]
+  payments:  [],    // [{id, contract_id, amount, date, type:'psh'|'monthly', note}]
+  clients:   [],    // [{id, name, phone, note}]
+  tasks:     [],    // [{id, text, date, priority, done}]
+  settings:  { company:'DomPay CRM', phone:'', price_m2:4200000, pay_day:15 }
+};
+
+const LS = 'dompay_crm_v3';
+
+function saveDB() { localStorage.setItem(LS, JSON.stringify(DB)); }
+function loadDB() {
+  try {
+    const d = localStorage.getItem(LS);
+    if (d) DB = JSON.parse(d);
+  } catch(e) {}
+  if (!DB.buildings) DB.buildings = [];
+  if (!DB.contracts) DB.contracts = [];
+  if (!DB.payments)  DB.payments  = [];
+  if (!DB.clients)   DB.clients   = [];
+  if (!DB.tasks)     DB.tasks     = [];
+  if (!DB.settings)  DB.settings  = { company:'DomPay CRM', phone:'', price_m2:4200000, pay_day:15 };
+}
+
+function gid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,5); }
+function fmt(n) { return Math.round(n||0).toLocaleString('ru-RU'); }
+function fmtD(d) { return d ? new Date(d).toLocaleDateString('ru-RU') : '—'; }
+function today() { return new Date().toISOString().split('T')[0]; }
+
+// Ёфтани пардохти умумии шартнома
+function getPaid(contractId) {
+  return DB.payments.filter(p => p.contract_id === contractId).reduce((s,p) => s + (p.amount||0), 0);
+}
+
+// Ёфтани хона аз ID
+function findUnit(unitId) {
+  for (const b of DB.buildings) {
+    const u = (b.units||[]).find(x => x.id === unitId);
+    if (u) return { unit: u, building: b };
+  }
+  return null;
+}
+
+// ================================================================
+// NAVIGATION
+// ================================================================
+const PAGE_TITLES = {
+  dashboard:'📊 Дашборд', shahmatka:'🏢 Шахматка', contracts:'📋 Шартномаҳо',
+  clients:'👥 Мизоҷон', finance:'💰 Пардохтҳо', schedule:'📅 Ҷадвали пардохт',
+  tasks:'✅ Вазифаҳо', analytics:'📈 Аналитика', sms:'📱 SMS', settings:'⚙️ Танзимот'
+};
+let curPage = 'dashboard';
+
+function go(p) {
+  document.querySelectorAll('.page').forEach(x => x.classList.remove('on'));
+  document.querySelectorAll('.ni').forEach(x => x.classList.remove('on'));
+  document.getElementById('pg-'+p).classList.add('on');
+  document.querySelectorAll('.ni').forEach(x => {
+    if (x.getAttribute('onclick') === `go('${p}')`) x.classList.add('on');
+  });
+  document.getElementById('pgT').textContent = PAGE_TITLES[p] || p;
+  curPage = p;
+  renderPage(p);
+}
+
+function renderPage(p) {
+  if (p==='dashboard') rDash();
+  else if (p==='shahmatka') rShah();
+  else if (p==='contracts') rCon();
+  else if (p==='clients') rCl();
+  else if (p==='finance') rFin();
+  else if (p==='schedule') rSch();
+  else if (p==='tasks') rTsk();
+  else if (p==='analytics') rAn();
+  else if (p==='sms') rSMS();
+  else if (p==='settings') rSets();
+}
+
+function addNew() {
+  if (curPage==='contracts') openAC();
+  else if (curPage==='clients') openACl();
+  else if (curPage==='tasks') document.getElementById('tTxt').focus();
+  else if (curPage==='shahmatka') tgBF();
+  else openAC();
+}
+
+// ================================================================
+// DASHBOARD
+// ================================================================
+function rDash() {
+  const allU = DB.buildings.flatMap(b => b.units||[]);
+  const free = allU.filter(u => u.status==='free').length;
+  const sold = allU.filter(u => u.status==='sold').length;
+  const booked = allU.filter(u => u.status==='booked').length;
+  const totalM = DB.contracts.reduce((s,c) => s + (c.total_price||0), 0);
+  const totalPaid = DB.payments.reduce((s,p) => s + (p.amount||0), 0);
+
+  document.getElementById('dSt').innerHTML = `
+    <div class="sc bl"><div class="sc-ic">🏠</div><div class="sc-n">${allU.length}</div><div class="sc-l">Ҷамъи хонаҳо</div></div>
+    <div class="sc gr"><div class="sc-ic">✅</div><div class="sc-n">${free}</div><div class="sc-l">Хонаҳои озод</div></div>
+    <div class="sc rd"><div class="sc-ic">🔑</div><div class="sc-n">${sold}</div><div class="sc-l">Фурӯхташуда</div></div>
+    <div class="sc pu"><div class="sc-ic">📋</div><div class="sc-n">${DB.contracts.length}</div><div class="sc-l">Шартномаҳо</div></div>
+    <div class="sc yw"><div class="sc-ic">💰</div><div class="sc-n">${fmt(totalPaid)}</div><div class="sc-l">Дарёфтшуда (сом)</div></div>
+    <div class="sc cy"><div class="sc-ic">⚠️</div><div class="sc-n">${fmt(totalM-totalPaid)}</div><div class="sc-l">Қарзи умумӣ (сом)</div></div>`;
+
+  // Охирин 5 шартнома
+  const last5 = [...DB.contracts].reverse().slice(0,5);
+  document.getElementById('dCon').innerHTML = last5.length ? last5.map(c => {
+    const paid = getPaid(c.id);
+    const debt = c.total_price - paid;
+    return `<tr>
+      <td><div style="font-weight:600">${c.client_name}</div><div style="font-size:.72rem;color:var(--mut)">${c.client_phone||''}</div></td>
+      <td><div style="font-weight:600">${c.unit_no||'—'}</div><div style="font-size:.72rem;color:var(--mut)">${c.building_name||''}</div></td>
+      <td>${fmt(c.total_price)}</td>
+      <td style="color:${debt>0?'var(--err)':'var(--ok)'};font-weight:600">${fmt(debt)}</td>
+      <td><span class="badge ${c.status==='active'?'b-act':c.status==='done'?'b-done':'b-can'}">${c.status==='active'?'Фаъол':c.status==='done'?'Тамом':'Бекор'}</span></td></tr>`;
+  }).join('') : '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--mut)">📭 Шартнома нест</td></tr>';
+
+  // Пардохтҳои наздик
+  const upcoming = getUpcoming().slice(0,6);
+  document.getElementById('dTsk').innerHTML = upcoming.length ? upcoming.map(u => {
+    const now = new Date(); now.setHours(0,0,0,0);
+    const nd = new Date(u.next_date); nd.setHours(0,0,0,0);
+    const days = Math.round((nd-now)/86400000);
+    const isOver = days < 0, isToday = days === 0;
+    return `<div style="display:flex;align-items:center;gap:8px;padding:8px;border-radius:7px;border:1px solid var(--brd);margin-bottom:6px;${isOver?'border-color:#fca5a5;background:#fff5f5':''}">
+      <span style="font-size:1.1rem">${isOver?'🔴':isToday?'🟡':'🟢'}</span>
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:600;font-size:.83rem">${u.client_name}</div>
+        <div style="font-size:.72rem;color:var(--mut)">${u.unit_no} · ${fmt(u.monthly)} сом</div>
+      </div>
+      <div style="font-size:.76rem;font-weight:600;color:${isOver?'var(--err)':isToday?'var(--warn)':'var(--mut)'}">
+        ${isOver?Math.abs(days)+' кун гузашт':isToday?'Имрӯз':days+' кун'}
+      </div>
+    </div>`;
+  }).join('') : '<div class="empty"><div class="empty-ic">✅</div>Ҳама пардохтҳо вақтдор!</div>';
+
+  // Chart
+  const debt2 = allU.filter(u => u.status==='debt').length;
+  const mx = Math.max(free, sold, booked, debt2, 1);
+  document.getElementById('dCh').innerHTML = [
+    ['🟢 Озод', free, '#22c55e'],
+    ['🔴 Фурӯхта', sold, '#ef4444'],
+    ['🟡 Банд', booked, '#f59e0b'],
+    ['🔵 Қарздор', debt2, '#3b82f6']
+  ].map(([l,v,c]) => `<div class="bi">
+    <div class="bl2">${l}</div>
+    <div class="bt"><div class="bf" style="width:${Math.round(v/mx*100)}%;background:${c}"></div></div>
+    <div class="bv">${v} хона</div>
+  </div>`).join('');
+
+  // Вазифаҳо
+  const tasks = DB.tasks.filter(t => !t.done).slice(0,5);
+  document.getElementById('dVz').innerHTML = tasks.length ? tasks.map(t => `
+    <div class="ti">
+      <div class="tc ${t.done?'ck':''}" onclick="togT('${t.id}')">${t.done?'✓':''}</div>
+      <div style="flex:1;font-size:.83rem">${t.text}</div>
+      <span class="badge ${t.priority==='high'?'b-sold':t.priority==='medium'?'b-book':'b-free'}">${t.priority==='high'?'🔴':t.priority==='medium'?'🟡':'🟢'}</span>
+    </div>`).join('') : '<div class="empty"><div class="empty-ic">✅</div>Вазифа нест</div>';
+}
+
+// ================================================================
+// SHAHMATKA
+// ================================================================
+function rShah() {
+  const allU = DB.buildings.flatMap(b => b.units||[]);
+  const st = {free:0, sold:0, booked:0, debt:0};
+  allU.forEach(u => st[u.status] = (st[u.status]||0) + 1);
+
+  document.getElementById('shSt').innerHTML = `
+    <div class="sc gr"><div class="sc-ic">🟢</div><div class="sc-n">${st.free}</div><div class="sc-l">Озод</div></div>
+    <div class="sc rd"><div class="sc-ic">🔴</div><div class="sc-n">${st.sold}</div><div class="sc-l">Фурӯхта</div></div>
+    <div class="sc yw"><div class="sc-ic">🟡</div><div class="sc-n">${st.booked}</div><div class="sc-l">Банд (бронь)</div></div>
+    <div class="sc bl"><div class="sc-ic">🔵</div><div class="sc-n">${st.debt}</div><div class="sc-l">Қарздор</div></div>
+    <div class="sc pu"><div class="sc-ic">🏠</div><div class="sc-n">${allU.length}</div><div class="sc-l">Ҷамъ</div></div>`;
+
+  const wrap = document.getElementById('shW');
+  if (!DB.buildings.length) {
+    wrap.innerHTML = '<div class="card empty"><div class="empty-ic">🏗️</div>Бино нест. Тугмаи "Бино илова кардан" пахш кунед!</div>';
+    return;
+  }
+
+  wrap.innerHTML = DB.buildings.map(b => {
+    const units = b.units || [];
+    const floors = [...new Set(units.map(u => u.floor))].sort((a,z) => z-a);
+    const soldCnt = units.filter(u => u.status==='sold').length;
+    const freeCnt = units.filter(u => u.status==='free').length;
+    const pct = units.length > 0 ? Math.round(soldCnt/units.length*100) : 0;
+
+    return `<div class="card" style="margin-bottom:16px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;flex-wrap:wrap;gap:9px">
+        <div>
+          <div style="font-size:1.05rem;font-weight:700">🏢 ${b.name}</div>
+          <div style="font-size:.78rem;color:var(--mut);margin-top:2px">${floors.length} ошёна · ${units.length} хона</div>
+          <!-- Прогресс бар -->
+          <div style="margin-top:6px;font-size:.75rem;color:var(--mut)">Фурӯш: ${soldCnt}/${units.length} (${pct}%)</div>
+          <div class="pgw" style="width:200px"><div class="pgf" style="width:${pct}%;background:${pct>70?'#22c55e':pct>40?'#f59e0b':'#3b82f6'}"></div></div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <span class="badge b-free">${freeCnt} озод</span>
+          <span class="badge b-sold">${soldCnt} фурӯхта</span>
+          <button class="btn bo bsm" onclick="editBuilding('${b.id}')">✏️ Вироиш</button>
+          <button class="btn bd bsm" onclick="delB('${b.id}')">🗑️</button>
+        </div>
+      </div>
+      ${floors.map(f => {
+        const fu = units.filter(u => u.floor===f).sort((a,z) => a.no.localeCompare(z.no));
+        return `<div class="fr2">
+          <div class="fn">${f}-ош.</div>
+          <div class="ur">
+            ${fu.map(u => {
+              // МУҲИМ: Танҳо шартномаи ФАЪОЛ ё ТАМОМ
+              const con = DB.contracts.filter(c => c.unit_id === u.id && (c.status==='active' || c.status==='done')).pop();
+              const tip = `${u.no} | ${u.rooms}-хона | ${u.area}м² | ${fmt(u.price)}сом${con?' | '+con.client_name:''}`;
+              return `<div class="unit ${u.status}" onclick="opUM('${b.id}','${u.id}')" title="${tip}">
+                <span class="unit-no">${u.no}</span>
+                <span class="unit-r">${u.rooms}х</span>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+  }).join('');
+}
+
+function tgBF() {
+  const f = document.getElementById('bForm');
+  f.style.display = f.style.display === 'none' ? 'block' : 'none';
+  if (f.style.display === 'block') updateBldPreview();
+}
+
+function updateBldPreview() {
+  const fl = parseInt(document.getElementById('nb_f').value)||5;
+  const ufl = parseInt(document.getElementById('nb_u').value)||4;
+  const a1 = parseInt(document.getElementById('nb_a1').value)||45;
+  const a2 = parseInt(document.getElementById('nb_a2').value)||85;
+  const pm2 = DB.settings.price_m2 || 4200000;
+  const step = ufl > 1 ? (a2-a1)/(ufl-1) : 0;
+  const minP = fmt(a1 * pm2);
+  const maxP = fmt(a2 * pm2);
+  document.getElementById('bldPreview').innerHTML =
+    `📊 ${fl*ufl} хона · Нарх: ${minP} — ${maxP} сом (нархи 1 м² = ${fmt(pm2)} сом)`;
+}
+
+// Ивоз кардани input-ҳо барои preview
+['nb_f','nb_u','nb_a1','nb_a2'].forEach(id => {
+  document.getElementById(id)?.addEventListener('input', () => {
+    if (document.getElementById('bForm').style.display !== 'none') updateBldPreview();
+  });
+});
+
+function addBld() {
+  const name = document.getElementById('nb_n').value.trim() || '1-бино';
+  const fl = parseInt(document.getElementById('nb_f').value)||5;
+  const ufl = parseInt(document.getElementById('nb_u').value)||4;
+  const a1 = parseFloat(document.getElementById('nb_a1').value)||45;
+  const a2 = parseFloat(document.getElementById('nb_a2').value)||85;
+  const pm2 = DB.settings.price_m2 || 4200000;
+
+  const units = [];
+  for (let f = fl; f >= 1; f--) {
+    for (let u = 1; u <= ufl; u++) {
+      const area = ufl > 1 ? a1 + (a2-a1)*(u-1)/(ufl-1) : a1;
+      const areaRound = Math.round(area * 10) / 10;
+      units.push({
+        id: gid(), floor: f,
+        no: `${f < 10 ? '0'+f : f}${u}`,
+        rooms: u <= 1 ? 1 : u <= 2 ? 2 : u <= 3 ? 3 : 4,
+        area: areaRound,
+        price: Math.round(areaRound * pm2),
+        status: 'free'
+      });
+    }
+  }
+  DB.buildings.push({ id: gid(), name, units });
+  saveDB();
+  document.getElementById('bForm').style.display = 'none';
+  document.getElementById('nb_n').value = '';
+  rShah();
+  ntf(`Бино "${name}" ${fl*ufl} хона бо нарх аз ${fmt(a1*pm2)} то ${fmt(a2*pm2)} сом сохта шуд ✅`, 'ok');
+}
+
+function editBuilding(bid) {
+  const b = DB.buildings.find(x => x.id === bid);
+  if (!b) return;
+  document.getElementById('mT').textContent = `✏️ Вироиши бино: ${b.name}`;
+  document.getElementById('mB').innerHTML = `
+    <div class="fg"><label>Номи бино</label><input id="eb_n" value="${b.name}"></div>
+    <div class="ib warn">💡 Вироиши нархи хонаҳои алоҳида: рӯи хона клик кунед → "Нарх тағйир дод"</div>
+    <div class="ct" style="margin-top:4px">🏠 Нархи хонаҳо</div>
+    <div style="max-height:300px;overflow-y:auto">
+    <table><thead><tr><th>Хона №</th><th>Ошёна</th><th>Хонаҳо</th><th>Масоҳат м²</th><th>Нарх (сом)</th></tr></thead>
+    <tbody>${(b.units||[]).sort((a,z) => {
+      if (z.floor !== a.floor) return z.floor - a.floor;
+      return a.no.localeCompare(z.no);
+    }).map(u => `<tr>
+      <td><strong>${u.no}</strong></td><td>${u.floor}</td><td>${u.rooms}</td>
+      <td><input type="number" value="${u.area}" onchange="updUnit('${bid}','${u.id}','area',this.value)" style="width:70px;padding:4px;border:1px solid var(--brd);border-radius:4px;font-size:.78rem"></td>
+      <td><input type="number" value="${u.price}" onchange="updUnit('${bid}','${u.id}','price',this.value)" style="width:110px;padding:4px;border:1px solid var(--brd);border-radius:4px;font-size:.78rem"></td>
+    </tr>`).join('')}</tbody></table></div>`;
+  document.getElementById('mF').innerHTML = `
+    <button class="btn bs" onclick="saveEditBuilding('${bid}')">💾 Захира</button>
+    <button class="btn bo" onclick="closeM()">Бастан</button>`;
+  document.getElementById('mod').classList.add('show');
+}
+
+function updUnit(bid, uid, field, val) {
+  const b = DB.buildings.find(x => x.id === bid);
+  const u = (b?.units||[]).find(x => x.id === uid);
+  if (u) { u[field] = parseFloat(val) || 0; saveDB(); }
+}
+
+function saveEditBuilding(bid) {
+  const b = DB.buildings.find(x => x.id === bid);
+  if (b) { b.name = document.getElementById('eb_n').value.trim() || b.name; saveDB(); }
+  closeM(); rShah(); ntf('Захира шуд ✅', 'ok');
+}
+
+function delB(id) {
+  const b = DB.buildings.find(x => x.id === id);
+  const hasCon = DB.contracts.some(c => (b?.units||[]).some(u => u.id === c.unit_id));
+  if (hasCon && !confirm('Ин бино шартнома дорад! Нест кунем?')) return;
+  if (!hasCon && !confirm('Биноро нест кунем?')) return;
+  DB.buildings = DB.buildings.filter(x => x.id !== id);
+  saveDB(); rShah(); ntf('Нест шуд', 'ok');
+}
+
+// UNIT MODAL — клик ба хона
+function opUM(bid, uid) {
+  const b = DB.buildings.find(x => x.id === bid);
+  const u = (b?.units||[]).find(x => x.id === uid);
+  if (!u) return;
+  
+  // МУҲИМ: Танҳо шартномаи ФАЪОЛ (active) ё ТАМОМ (done) - охирин
+  const con = DB.contracts.filter(c => c.unit_id === uid && (c.status==='active' || c.status==='done')).pop();
+  
+  const paid = con ? getPaid(con.id) : 0;
+  const debt = con ? (con.total_price - paid) : 0;
+  const monthly = con && con.months > 0 ? Math.round((con.total_price - con.total_price*con.initial_pct/100) / con.months) : 0;
+
+  const statusNames = {free:'🟢 Озод', sold:'🔴 Фурӯхта', booked:'🟡 Банд', debt:'🔵 Қарздор'};
+  document.getElementById('uMT').textContent = `Хона №${u.no} — ${b.name}`;
+
+  document.getElementById('uMB').innerHTML = `
+    <!-- Маълумоти хона -->
+    <div class="unit-info-grid">
+      <div class="uig-item"><div class="uig-l">Ҳолат</div><div class="uig-v">${statusNames[u.status]}</div></div>
+      <div class="uig-item"><div class="uig-l">Ошёна</div><div class="uig-v">${u.floor}</div></div>
+      <div class="uig-item"><div class="uig-l">Хонаҳо</div><div class="uig-v">${u.rooms} хона</div></div>
+      <div class="uig-item"><div class="uig-l">Масоҳат</div><div class="uig-v">${u.area} м²</div></div>
+      <div class="uig-item"><div class="uig-l">Нарх</div><div class="uig-v" style="color:var(--pr)">${fmt(u.price)} сом</div></div>
+      <div class="uig-item"><div class="uig-l">Нарх / м²</div><div class="uig-v">${u.area>0?fmt(Math.round(u.price/u.area)):0} сом</div></div>
+    </div>
+
+    ${con ? `
+    <hr class="divider">
+    <div class="ct">📋 Шартнома</div>
+    <div class="unit-info-grid">
+      <div class="uig-item"><div class="uig-l">👤 Харидор</div><div class="uig-v">${con.client_name}</div></div>
+      <div class="uig-item"><div class="uig-l">📞 Телефон</div><div class="uig-v">${con.client_phone||'—'}</div></div>
+      <div class="uig-item"><div class="uig-l">📅 Санаи шартнома</div><div class="uig-v">${fmtD(con.contract_date)}</div></div>
+      <div class="uig-item"><div class="uig-l">📅 Мӯҳлат</div><div class="uig-v">${con.months} моҳ</div></div>
+      <div class="uig-item"><div class="uig-l">💰 Пардохташуда</div><div class="uig-v" style="color:var(--ok)">${fmt(paid)} сом</div></div>
+      <div class="uig-item"><div class="uig-l">⚠️ Қарз</div><div class="uig-v" style="color:${debt>0?'var(--err)':'var(--ok)'}">${fmt(debt)} сом</div></div>
+      <div class="uig-item"><div class="uig-l">💵 Пардохти моҳона</div><div class="uig-v">${fmt(monthly)} сом</div></div>
+      <div class="uig-item"><div class="uig-l">Ҳолати шартнома</div><div class="uig-v"><span class="badge ${con.status==='active'?'b-act':'b-done'}">${con.status==='active'?'Фаъол':'Тамом'}</span></div></div>
+    </div>
+    <!-- Прогресс пардохт -->
+    <div style="font-size:.8rem;color:var(--mut);margin-bottom:4px">Пардохт: ${con.total_price>0?Math.round(paid/con.total_price*100):0}%</div>
+    <div class="pgw"><div class="pgf" style="width:${con.total_price>0?Math.round(paid/con.total_price*100):0}%;background:var(--ok)"></div></div>
+    ` : '<div class="ib" style="margin-top:8px">📭 Шартнома нест — хона озод аст</div>'}
+
+    <hr class="divider">
+    <!-- Тағйири ҳолат -->
+    <div class="fg">
+      <label>🎨 Тағйири ҳолати хона</label>
+      <select id="uStSel" onchange="chUSt('${bid}','${uid}',this.value)">
+        <option value="free" ${u.status==='free'?'selected':''}>🟢 Озод</option>
+        <option value="sold" ${u.status==='sold'?'selected':''}>🔴 Фурӯхта</option>
+        <option value="booked" ${u.status==='booked'?'selected':''}>🟡 Банд (бронь)</option>
+        <option value="debt" ${u.status==='debt'?'selected':''}>🔵 Қарздор</option>
+      </select>
+    </div>
+    <!-- Тағйири нарх -->
+    <div class="fg">
+      <label>💰 Нархи хона (сом)</label>
+      <input type="number" id="uPriceSel" value="${u.price}" oninput="document.getElementById('uPriceHint').textContent='Нарх: '+Number(this.value).toLocaleString('ru-RU')+' сом'">
+      <div class="hint" id="uPriceHint">Нарх: ${fmt(u.price)} сом</div>
+    </div>
+  `;
+
+  document.getElementById('uMF').innerHTML = `
+    <button class="btn bs" onclick="saveUnitEdits('${bid}','${uid}')">💾 Захира</button>
+    ${!con ? `<button class="btn bp" onclick="closeUM();openAC('${uid}')">📋 Шартнома сохтан</button>` : ''}
+    ${con ? `<button class="btn bp" onclick="closeUM();go('contracts');setTimeout(()=>vC('${con.id}'),100)">📋 Шартномаро дидан</button>` : ''}
+    ${con ? `<button class="btn bw" onclick="closeUM();addPM('${con.id}')">💰 Пардохт сабт</button>` : ''}
+    <button class="btn bo" onclick="closeUM()">Бастан</button>
+  `;
+  document.getElementById('uMod').classList.add('show');
+}
+
+function chUSt(bid, uid, st) {
+  const b = DB.buildings.find(x => x.id === bid);
+  const u = (b?.units||[]).find(x => x.id === uid);
+  if (u) { u.status = st; saveDB(); }
+}
+
+function saveUnitEdits(bid, uid) {
+  const b = DB.buildings.find(x => x.id === bid);
+  const u = (b?.units||[]).find(x => x.id === uid);
+  if (u) {
+    const oldSt = u.status;
+    const newSt = document.getElementById('uStSel').value;
+    const newPr = parseFloat(document.getElementById('uPriceSel').value) || u.price;
+
+    // МУҲИМ: Агар хона фурӯхта буд → озод кардем → шартнома БЕКОР!
+    if ((oldSt === 'sold' || oldSt === 'debt') && (newSt === 'free' || newSt === 'booked')) {
+      const con = DB.contracts.find(c => c.unit_id === uid && c.status !== 'cancel');
+      if (con) {
+        if (confirm(`Хонаро озод мекунед. Шартномаи "${con.client_name}" бекор шавад?`)) {
+          con.status = 'cancel';
+          ntf(`Шартнома бекор шуд: ${con.client_name}`, 'warn');
+        } else {
+          ntf('Тағйирот бекор шуд', 'inf');
+          closeUM();
+          return;
+        }
+      }
+    }
+
+    u.status = newSt;
+    u.price = newPr;
+    saveDB();
+  }
+  closeUM();
+  rShah();
+  ntf('Хона нав карда шуд ✅', 'ok');
+}
+
+function closeUM() { document.getElementById('uMod').classList.remove('show'); }
+
+// ================================================================
+// CONTRACTS
+// ================================================================
+function rCon() {
+  const s = (document.getElementById('cSr')?.value||'').toLowerCase();
+  const f = document.getElementById('cFl')?.value||'';
+  let data = DB.contracts.filter(c =>
+    (!s || (c.client_name||'').toLowerCase().includes(s) || (c.client_phone||'').includes(s) || (c.unit_no||'').includes(s)) &&
+    (!f || c.status === f)
+  );
+
+  // МУҲИМ: Тартиб - фаъол → тамом → бекор
+  const statusOrder = {active:1, done:2, cancel:3};
+  data.sort((a,b) => (statusOrder[a.status]||99) - (statusOrder[b.status]||99));
+
+  document.getElementById('cTbl').innerHTML = data.length ? data.map((c,i) => {
+    const paid = getPaid(c.id);
+    const debt = c.total_price - paid;
+    const initAmt = Math.round(c.total_price * (c.initial_pct||0) / 100);
+    return `<tr>
+      <td>${i+1}</td>
+      <td>
+        <div style="font-weight:600">${c.client_name}</div>
+        <div style="font-size:.72rem;color:var(--mut)">${c.client_phone||''}</div>
+      </td>
+      <td>
+        <div style="font-weight:600">${c.unit_no||'—'}</div>
+        <div style="font-size:.72rem;color:var(--mut)">${c.building_name||''}</div>
+      </td>
+      <td>${fmt(c.total_price)}</td>
+      <td style="color:var(--ok);font-weight:600">${fmt(paid)}</td>
+      <td style="color:${debt>0?'var(--err)':'var(--ok)'};font-weight:600">${fmt(debt)}</td>
+      <td>
+        <div>${fmt(initAmt)} сом</div>
+        <div style="font-size:.72rem;color:var(--mut)">${c.initial_pct||0}%</div>
+      </td>
+      <td><span class="badge ${c.status==='active'?'b-act':c.status==='done'?'b-done':'b-can'}">${c.status==='active'?'Фаъол':c.status==='done'?'Тамом':'Бекор'}</span></td>
+      <td style="white-space:nowrap">
+        <button class="btn bw bsm" onclick="addPM('${c.id}')">💰</button>
+        <button class="btn bo bsm" onclick="vC('${c.id}')">👁️</button>
+        <button class="btn bd bsm" onclick="dlC('${c.id}')">🗑️</button>
+      </td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--mut)">📭 Шартнома нест</td></tr>';
+}
+
+function openAC(preUnitId) {
+  // Ҳамаи хонаҳои озод + хонаи интихобшуда
+  const freeUnits = DB.buildings.flatMap(b =>
+    (b.units||[])
+      .filter(u => u.status==='free' || u.id===preUnitId)
+      .map(u => ({...u, buildingName: b.name, buildingId: b.id}))
+  );
+
+  const unitOptions = freeUnits.map(u =>
+    `<option value="${u.id}" ${u.id===preUnitId?'selected':''}>${u.no} · (${u.buildingName}) · ${u.rooms}-хона · ${u.area}м² · ${fmt(u.price)}сом</option>`
+  ).join('');
+
+  // Dropdown мизоҷони мавҷуда
+  const clientOptions = DB.clients.map(cl =>
+    `<option value="${cl.id}">${cl.name} ${cl.phone?' · '+cl.phone:''}</option>`
+  ).join('');
+
+  document.getElementById('mT').textContent = '📋 Шартномаи нав';
+  document.getElementById('mB').innerHTML = `
+    <!-- Интихоби мизоҷ -->
+    <div class="fg">
+      <label>👤 Мизоҷ</label>
+      <div style="display:flex;gap:6px;align-items:center">
+        <select id="nc_client" onchange="fillClientData()" style="flex:1">
+          <option value="">— Мизоҷи нав —</option>
+          ${clientOptions}
+        </select>
+        <button class="btn bo bsm" onclick="document.getElementById('nc_client').value='';fillClientData()">🆕 Нав</button>
+      </div>
+    </div>
+    <div class="fr" id="clientInputs">
+      <div class="fg"><label>👤 Ному насаб</label><input id="nc_n" placeholder="Фамилия Ном Насаб"></div>
+      <div class="fg"><label>📞 Телефон</label><input id="nc_p" placeholder="+992..."></div>
+    </div>`
+    + (clientOptions ? '<div class="ib warn" style="font-size:.78rem">💡 Мизоҷи мавҷударо интихоб кунед ё "Нав" занед</div>' : '')
+    + `<div class="fg">
+      <label>🏠 Интихоби хона</label>
+      <select id="nc_u">
+        <option value="">— Хонаро интихоб кунед —</option>
+        ${unitOptions}
+      </select>
+      ${!freeUnits.length ? '<div class="hint" style="color:var(--err)">⚠️ Хонаи озод нест! Аввал дар Шахматка хона озод кунед.</div>' : ''}
+    </div>
+    <div class="fr">
+      <div class="fg"><label>💰 Нархи умумӣ (сом)</label>
+        <input type="number" id="nc_pr" placeholder="Нарх автоматӣ пур мешавад">
+        <div class="hint" id="nc_prHint"></div>
+      </div>
+      <div class="fg"><label>📅 Санаи шартнома</label><input type="date" id="nc_d" value="${today()}"></div>
+    </div>
+    <div class="fr">
+      <div class="fg"><label>📊 Пешпардохт (%)</label>
+        <input type="number" id="nc_ip" value="30" min="0" max="100" oninput="updateContractCalc()">
+      </div>
+      <div class="fg"><label>📅 Мӯҳлати қарз (моҳ)</label>
+        <input type="number" id="nc_mo" value="24" min="1" oninput="updateContractCalc()">
+      </div>
+    </div>
+    <div class="fg"><label>📅 Санаи оғози пардохти моҳона</label><input type="date" id="nc_st" value="${today()}"></div>
+    <!-- Ҳисобкитоб -->
+    <div class="ib green" id="contractCalc">Хонаро интихоб кунед...</div>
+  `;
+
+  // Auto-fill нарх аз хона
+  document.getElementById('nc_u').addEventListener('change', function() {
+    for (const b of DB.buildings) {
+      const u = (b.units||[]).find(x => x.id === this.value);
+      if (u) {
+        document.getElementById('nc_pr').value = u.price;
+        document.getElementById('nc_prHint').textContent = `${u.area}м² × ${fmt(u.price/u.area)} сом/м²`;
+        updateContractCalc();
+        break;
+      }
+    }
+  });
+
+  document.getElementById('nc_pr').addEventListener('input', updateContractCalc);
+
+  if (preUnitId) {
+    const found = findUnit(preUnitId);
+    if (found) {
+      document.getElementById('nc_pr').value = found.unit.price;
+      document.getElementById('nc_prHint').textContent = `${found.unit.area}м² · ${found.building.name}`;
+    }
+    updateContractCalc();
+  }
+
+  document.getElementById('mF').innerHTML = `
+    <button class="btn bs" onclick="svC()">✅ Шартнома сабт кардан</button>
+    <button class="btn bo" onclick="closeM()">Бекор</button>`;
+  document.getElementById('mod').classList.add('show');
+}
+
+// Функсияи нав: пур кардани маълумоти мизоҷ аз dropdown
+function fillClientData() {
+  const clientId = document.getElementById('nc_client')?.value;
+  if (!clientId) {
+    // Мизоҷи нав - input-ҳо холӣ
+    document.getElementById('nc_n').value = '';
+    document.getElementById('nc_p').value = '';
+    return;
+  }
+  const cl = DB.clients.find(c => c.id === clientId);
+  if (cl) {
+    document.getElementById('nc_n').value = cl.name;
+    document.getElementById('nc_p').value = cl.phone || '';
+  }
+}
+
+function updateContractCalc() {
+  const pr = parseFloat(document.getElementById('nc_pr')?.value)||0;
+  const ip = parseFloat(document.getElementById('nc_ip')?.value)||0;
+  const mo = parseInt(document.getElementById('nc_mo')?.value)||1;
+  if (!pr) { document.getElementById('contractCalc').textContent = 'Нархро ворид кунед...'; return; }
+  const initAmt = Math.round(pr * ip / 100);
+  const remain = pr - initAmt;
+  const monthly = mo > 0 ? Math.round(remain / mo) : 0;
+  document.getElementById('contractCalc').innerHTML = `
+    💰 Нарх: <strong>${fmt(pr)} сом</strong> &nbsp;|&nbsp;
+    Пешпардохт ${ip}%: <strong>${fmt(initAmt)} сом</strong> &nbsp;|&nbsp;
+    Қарз: <strong>${fmt(remain)} сом</strong> &nbsp;|&nbsp;
+    Моҳона (${mo} моҳ): <strong>${fmt(monthly)} сом/моҳ</strong>`;
+}
+
+function svC() {
+  const name = document.getElementById('nc_n').value.trim();
+  const phone = document.getElementById('nc_p').value.trim();
+  const uid = document.getElementById('nc_u').value;
+  const pr = parseFloat(document.getElementById('nc_pr').value)||0;
+  const ip = parseFloat(document.getElementById('nc_ip').value)||0;
+  const mo = parseInt(document.getElementById('nc_mo').value)||24;
+  const dt = document.getElementById('nc_d').value;
+  const st = document.getElementById('nc_st').value;
+
+  if (!name) { ntf('Номи мизоҷро ворид кунед', 'err'); return; }
+  if (!uid) { ntf('Хонаро интихоб кунед', 'err'); return; }
+  if (!pr) { ntf('Нархро ворид кунед', 'err'); return; }
+
+  const found = findUnit(uid);
+  
+  // МУҲИМ: Шартномаҳои кӯҳнаи ҳамин хонаро БЕКОР кунем
+  const oldContracts = DB.contracts.filter(c => c.unit_id === uid && c.status !== 'cancel');
+  if (oldContracts.length > 0) {
+    oldContracts.forEach(oc => {
+      oc.status = 'cancel';
+    });
+    ntf(`Шартномаи кӯҳна "${oldContracts[0].client_name}" автоматӣ бекор шуд`, 'warn');
+  }
+
+  const id = gid();
+  DB.contracts.push({
+    id, client_name: name, client_phone: phone,
+    unit_id: uid,
+    unit_no: found?.unit.no || '',
+    building_name: found?.building.name || '',
+    contract_date: dt, start_date: st,
+    total_price: pr, initial_pct: ip, months: mo,
+    status: 'active'
+  });
+
+  // Мизоҷ илова кардан
+  if (!DB.clients.find(c => c.phone === phone && phone)) {
+    DB.clients.push({ id: gid(), name, phone, note: '' });
+  }
+
+  // Ҳолати хона → sold
+  if (found) { found.unit.status = 'sold'; }
+
+  saveDB();
+  closeM();
+  rCon();
+  rShah(); // Шахматкаро нав кунем
+  ntf(`Шартнома барои ${name} сабт шуд ✅`, 'ok');
+}
+
+function dlC(id) {
+  const c = DB.contracts.find(x => x.id === id);
+  if (!confirm(`Шартномаи "${c?.client_name}" нест кунем?`)) return;
+  // Ҳолати хонаро озод кардан
+  const found = findUnit(c?.unit_id);
+  if (found) found.unit.status = 'free';
+  DB.contracts = DB.contracts.filter(x => x.id !== id);
+  DB.payments = DB.payments.filter(p => p.contract_id !== id);
+  saveDB();
+  rCon();
+  rShah();
+  ntf('Нест шуд', 'ok');
+}
+
+function vC(id) {
+  const c = DB.contracts.find(x => x.id === id);
+  if (!c) return;
+  const pays = DB.payments.filter(p => p.contract_id === id).sort((a,b) => new Date(a.date)-new Date(b.date));
+  const paid = pays.reduce((s,p) => s+p.amount, 0);
+  const debt = c.total_price - paid;
+  const monthly = c.months > 0 ? Math.round((c.total_price - c.total_price*c.initial_pct/100) / c.months) : 0;
+  const pct = c.total_price > 0 ? Math.round(paid/c.total_price*100) : 0;
+
+  document.getElementById('mT').textContent = `📋 Шартнома: ${c.client_name}`;
+  document.getElementById('mB').innerHTML = `
+    <div class="unit-info-grid">
+      ${[['👤 Харидор', c.client_name],['📞 Телефон', c.client_phone||'—'],
+         ['🏠 Хона', c.unit_no],['🏢 Бино', c.building_name],
+         ['📅 Санаи шартнома', fmtD(c.contract_date)],['📅 Оғози пардохт', fmtD(c.start_date)],
+         ['💰 Нарх умумӣ', fmt(c.total_price)+' сом'],['📊 Пешпардохт', c.initial_pct+'% ('+fmt(c.total_price*c.initial_pct/100)+' сом)'],
+         ['📅 Мӯҳлат', c.months+' моҳ'],['💵 Моҳона', fmt(monthly)+' сом'],
+         ['✅ Пардохт', fmt(paid)+' сом'],['⚠️ Қарз', fmt(debt)+' сом']
+      ].map(([l,v]) => `<div class="uig-item"><div class="uig-l">${l}</div><div class="uig-v">${v||'—'}</div></div>`).join('')}
+    </div>
+    <div style="font-size:.8rem;color:var(--mut);margin:8px 0 3px">Пардохт: ${pct}%</div>
+    <div class="pgw"><div class="pgf" style="width:${pct}%;background:var(--ok)"></div></div>
+    <hr class="divider">
+    <div class="ct">💰 Таърихи пардохтҳо (${pays.length})</div>
+    <div class="tw"><table><thead><tr><th>Санаи</th><th>Маблағ</th><th>Намуд</th><th>Изоҳ</th><th></th></tr></thead>
+    <tbody>${pays.length ? pays.map(p => `<tr>
+      <td>${fmtD(p.date)}</td>
+      <td style="font-weight:600;color:var(--ok)">${fmt(p.amount)} сом</td>
+      <td><span class="badge ${p.type==='psh'?'b-book':'b-act'}">${p.type==='psh'?'Пешпардохт':'Моҳона'}</span></td>
+      <td>${p.note||'—'}</td>
+      <td><button class="btn bd bsm" onclick="dlP('${p.id}','${id}')">🗑️</button></td>
+    </tr>`).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--mut)">Пардохт нест</td></tr>'}</tbody></table></div>
+  `;
+  document.getElementById('mF').innerHTML = `
+    <button class="btn bw" onclick="addPM('${id}')">💰 Пардохт сабт кардан</button>
+    <button class="btn bo" onclick="closeM()">Бастан</button>`;
+  document.getElementById('mod').classList.add('show');
+}
+
+function dlP(pid, cid) {
+  if (!confirm('Пардохтро нест кунем?')) return;
+  DB.payments = DB.payments.filter(p => p.id !== pid);
+  const c = DB.contracts.find(x => x.id === cid);
+  if (c && getPaid(cid) < c.total_price) c.status = 'active';
+  saveDB(); vC(cid);
+}
+
+function addPM(contractId) {
+  const c = DB.contracts.find(x => x.id === contractId);
+  if (!c) return;
+  const paid = getPaid(contractId);
+  const debt = c.total_price - paid;
+  const monthly = c.months > 0 ? Math.round((c.total_price - c.total_price*c.initial_pct/100) / c.months) : 0;
+
+  document.getElementById('mT').textContent = `💰 Пардохт: ${c.client_name}`;
+  document.getElementById('mB').innerHTML = `
+    <div class="ib">
+      Хона: <strong>${c.unit_no}</strong> | Қарзи умумӣ: <strong>${fmt(debt)} сом</strong> | Пардохти моҳона: <strong>${fmt(monthly)} сом</strong>
+    </div>
+    <div class="fg"><label>💰 Маблағ (сомонӣ)</label>
+      <input type="number" id="pa_am" value="${monthly}" oninput="document.getElementById('paAmHint').textContent=Number(this.value).toLocaleString('ru-RU')+' сом'">
+      <div class="hint" id="paAmHint">${fmt(monthly)} сом</div>
+    </div>
+    <div class="fg"><label>📅 Санаи пардохт</label><input type="date" id="pa_dt" value="${today()}"></div>
+    <div class="fg"><label>Намуди пардохт</label>
+      <select id="pa_tp">
+        <option value="monthly">📅 Моҳона</option>
+        <option value="psh">💎 Пешпардохт</option>
+      </select>
+    </div>
+    <div class="fg"><label>📝 Изоҳ (ихтиёрӣ)</label><input id="pa_nt" placeholder="Масалан: Нақд, Карт..."></div>
+  `;
+  document.getElementById('mF').innerHTML = `
+    <button class="btn bs" onclick="svP('${contractId}')">✅ Пардохт сабт кардан</button>
+    <button class="btn bo" onclick="closeM()">Бекор</button>`;
+  document.getElementById('mod').classList.add('show');
+}
+
+function svP(contractId) {
+  const am = parseFloat(document.getElementById('pa_am').value)||0;
+  const dt = document.getElementById('pa_dt').value;
+  if (!am || am <= 0) { ntf('Маблағро дуруст ворид кунед', 'err'); return; }
+  if (!dt) { ntf('Санаро ворид кунед', 'err'); return; }
+
+  DB.payments.push({
+    id: gid(), contract_id: contractId,
+    amount: am, date: dt,
+    type: document.getElementById('pa_tp').value,
+    note: document.getElementById('pa_nt').value
+  });
+
+  const c = DB.contracts.find(x => x.id === contractId);
+  if (c && getPaid(contractId) >= c.total_price) { c.status = 'done'; }
+
+  saveDB(); closeM(); rCon();
+  ntf(`${fmt(am)} сом пардохт сабт шуд ✅`, 'ok');
+}
+
+// ================================================================
+// CLIENTS
+// ================================================================
+function rCl() {
+  const s = (document.getElementById('clSr')?.value||'').toLowerCase();
+  const data = DB.clients.filter(c =>
+    !s || (c.name||'').toLowerCase().includes(s) || (c.phone||'').includes(s)
+  );
+
+  document.getElementById('clTbl').innerHTML = data.length ? data.map(cl => {
+    const cons = DB.contracts.filter(c => c.client_name === cl.name);
+    const paid = cons.reduce((s,c) => s + getPaid(c.id), 0);
+    const total = cons.reduce((s,c) => s + c.total_price, 0);
+    const debt = total - paid;
+    const pct = total > 0 ? Math.round(paid/total*100) : 0;
+    const units = cons.map(c => c.unit_no).filter(Boolean).join(', ') || '—';
+    return `<tr>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="av" style="width:28px;height:28px;font-size:.75rem">${(cl.name||'?')[0]}</div>
+          <div style="font-weight:600">${cl.name}</div>
+        </div>
+      </td>
+      <td>${cl.phone||'—'}</td>
+      <td>${units}</td>
+      <td>${fmt(total)}</td>
+      <td style="color:var(--ok);font-weight:600">${fmt(paid)}</td>
+      <td style="color:${debt>0?'var(--err)':'var(--ok)'};font-weight:600">${fmt(debt)}</td>
+      <td>
+        <div>${pct}%</div>
+        <div class="pgw" style="width:80px"><div class="pgf" style="width:${pct}%;background:var(--ok)"></div></div>
+      </td>
+      <td><span class="badge ${debt>0?'b-debt':'b-done'}">${debt>0?'Қарздор':'Тоза'}</span></td>
+      <td><button class="btn bd bsm" onclick="dlCl('${cl.id}')">🗑️</button></td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--mut)">📭 Мизоҷ нест</td></tr>';
+}
+
+function openACl() {
+  document.getElementById('mT').textContent = '👤 Мизоҷи нав';
+  document.getElementById('mB').innerHTML = `
+    <div class="fg"><label>👤 Ному насаб</label><input id="cl_n" placeholder="Фамилия Ном"></div>
+    <div class="fg"><label>📞 Телефон</label><input id="cl_p" placeholder="+992..."></div>
+    <div class="fg"><label>📝 Изоҳ</label><textarea id="cl_nt" rows="2" placeholder="Изоҳ..."></textarea></div>`;
+  document.getElementById('mF').innerHTML = `
+    <button class="btn bs" onclick="svCl()">✅ Сабт</button>
+    <button class="btn bo" onclick="closeM()">Бекор</button>`;
+  document.getElementById('mod').classList.add('show');
+}
+function svCl() {
+  const n = document.getElementById('cl_n').value.trim();
+  if (!n) { ntf('Номро ворид кунед', 'err'); return; }
+  DB.clients.push({ id: gid(), name: n, phone: document.getElementById('cl_p').value, note: document.getElementById('cl_nt').value });
+  saveDB(); closeM(); rCl(); ntf('Мизоҷ илова шуд ✅', 'ok');
+}
+function dlCl(id) {
+  if (!confirm('Нест?')) return;
+  DB.clients = DB.clients.filter(c => c.id !== id);
+  saveDB(); rCl();
+}
+
+// ================================================================
+// FINANCE
+// ================================================================
+function rFin() {
+  const mon = document.getElementById('fMon')?.value||'';
+  const flt = document.getElementById('fFlt')?.value||'';
+  let data = [...DB.payments].sort((a,b) => new Date(b.date)-new Date(a.date));
+  if (mon) data = data.filter(p => p.date?.startsWith(mon));
+  if (flt) data = data.filter(p => p.type === flt);
+
+  const totP = DB.payments.reduce((s,p) => s+p.amount, 0);
+  const totM = DB.contracts.reduce((s,c) => s+c.total_price, 0);
+  const thisMonStr = new Date().toISOString().substr(0,7);
+  const thisMon = DB.payments.filter(p => p.date?.startsWith(thisMonStr)).reduce((s,p) => s+p.amount, 0);
+
+  document.getElementById('fSt').innerHTML = `
+    <div class="sc gr"><div class="sc-ic">✅</div><div class="sc-n">${fmt(totP)}</div><div class="sc-l">Ҷамъи дарёфт (сом)</div></div>
+    <div class="sc rd"><div class="sc-ic">⚠️</div><div class="sc-n">${fmt(totM-totP)}</div><div class="sc-l">Қарзи умумӣ (сом)</div></div>
+    <div class="sc bl"><div class="sc-ic">📅</div><div class="sc-n">${fmt(thisMon)}</div><div class="sc-l">Ин моҳ (сом)</div></div>
+    <div class="sc pu"><div class="sc-ic">📊</div><div class="sc-n">${totM>0?Math.round(totP/totM*100):0}%</div><div class="sc-l">Умуман пардохт</div></div>`;
+
+  document.getElementById('fTbl').innerHTML = data.length ? data.map(p => {
+    const c = DB.contracts.find(x => x.id === p.contract_id);
+    return `<tr>
+      <td>${fmtD(p.date)}</td>
+      <td><div style="font-weight:600">${c?.client_name||'—'}</div></td>
+      <td>${c?.unit_no||'—'}</td>
+      <td><span class="badge ${p.type==='psh'?'b-book':'b-act'}">${p.type==='psh'?'Пешпардохт':'Моҳона'}</span></td>
+      <td style="font-weight:600;color:var(--ok)">${fmt(p.amount)} сом</td>
+      <td>${p.note||'—'}</td>
+      <td><button class="btn bd bsm" onclick="if(confirm('Нест?')){DB.payments=DB.payments.filter(x=>x.id!=='${p.id}');saveDB();rFin();ntf('Нест шуд','ok')}">🗑️</button></td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--mut)">📭 Пардохт нест</td></tr>';
+}
+
+// ================================================================
+// SCHEDULE
+// ================================================================
+function getUpcoming() {
+  const res = [];
+  const now = new Date(); now.setHours(0,0,0,0);
+
+  DB.contracts.filter(c => c.status === 'active').forEach(c => {
+    const paid = getPaid(c.id);
+    if (paid >= c.total_price) return;
+    const monthly = c.months > 0 ? Math.round((c.total_price - c.total_price*c.initial_pct/100) / c.months) : 0;
+    const startD = new Date(c.start_date || c.contract_date);
+    const paidMonths = DB.payments.filter(p => p.contract_id===c.id && p.type==='monthly').length;
+    const nd = new Date(startD);
+    nd.setMonth(nd.getMonth() + paidMonths + 1);
+
+    res.push({
+      contract_id: c.id, client_name: c.client_name, client_phone: c.client_phone,
+      unit_no: c.unit_no, monthly, paid, total: c.total_price,
+      next_date: nd.toISOString().split('T')[0], nd_obj: nd
+    });
+  });
+  return res.sort((a,b) => a.nd_obj - b.nd_obj);
+}
+
+function rSch() {
+  const flt = document.getElementById('schFl')?.value||'all';
+  const now = new Date(); now.setHours(0,0,0,0);
+  const week = new Date(now); week.setDate(week.getDate()+7);
+  const tds = today();
+  let data = getUpcoming();
+
+  if (flt==='overdue') data = data.filter(u => new Date(u.next_date) < now);
+  else if (flt==='today') data = data.filter(u => u.next_date === tds);
+  else if (flt==='week') data = data.filter(u => {
+    const d = new Date(u.next_date); return d >= now && d <= week;
+  });
+
+  const overdueCnt = getUpcoming().filter(u => new Date(u.next_date) < now).length;
+  document.getElementById('nBadge').textContent = overdueCnt;
+
+  document.getElementById('schSt').innerHTML = `
+    <div class="sc rd"><div class="sc-ic">🔴</div><div class="sc-n">${overdueCnt}</div><div class="sc-l">Мӯҳлат гузашта</div></div>
+    <div class="sc yw"><div class="sc-ic">🟡</div><div class="sc-n">${getUpcoming().filter(u=>u.next_date===tds).length}</div><div class="sc-l">Имрӯз</div></div>
+    <div class="sc gr"><div class="sc-ic">🟢</div><div class="sc-n">${getUpcoming().filter(u=>{const d=new Date(u.next_date);return d>=now&&d<=week}).length}</div><div class="sc-l">Ин ҳафта</div></div>
+    <div class="sc bl"><div class="sc-ic">📋</div><div class="sc-n">${getUpcoming().length}</div><div class="sc-l">Ҷамъи навбатдор</div></div>`;
+
+  document.getElementById('schTbl').innerHTML = data.length ? data.map(u => {
+    const d = new Date(u.next_date); d.setHours(0,0,0,0);
+    const isOv = d < now, isT = u.next_date === tds;
+    const pct = u.total > 0 ? Math.round(u.paid/u.total*100) : 0;
+    const sms = `Ассалому алейкум, ${u.client_name}! Пардохти моҳонаи шумо ${fmt(u.monthly)} сомонӣ то ${fmtD(u.next_date)} мӯҳлат дорад. DomPay.`;
+    return `<tr>
+      <td style="font-weight:600">${u.client_name}</td>
+      <td>${u.client_phone||'—'}</td>
+      <td>${u.unit_no||'—'}</td>
+      <td style="font-weight:600">${fmt(u.monthly)} сом</td>
+      <td style="color:${isOv?'var(--err)':isT?'var(--warn)':'var(--txt)'};font-weight:${isOv||isT?700:400}">${fmtD(u.next_date)}</td>
+      <td>
+        <div style="font-size:.75rem">${pct}%</div>
+        <div class="pgw" style="width:70px"><div class="pgf" style="width:${pct}%;background:var(--ok)"></div></div>
+      </td>
+      <td><span class="badge ${isOv?'b-sold':isT?'b-book':'b-free'}">${isOv?'🔴 Гузашт':isT?'🟡 Имрӯз':'🟢 Вақтдор'}</span></td>
+      <td><button class="btn bw bsm" onclick="cpSMS('${sms.replace(/'/g,"\\'")}','${u.client_name}')">📋 SMS</button></td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--mut)">✅ Ҳамаи пардохтҳо вақтдор!</td></tr>';
+}
+
+// ================================================================
+// TASKS
+// ================================================================
+function rTsk() {
+  const pnd = DB.tasks.filter(t => !t.done);
+  const dn = DB.tasks.filter(t => t.done);
+  document.getElementById('tPC').textContent = pnd.length;
+  document.getElementById('tDC').textContent = dn.length;
+
+  const renderList = (tasks, el) => {
+    if (!tasks.length) { el.innerHTML = '<div class="empty"><div class="empty-ic">✅</div>Бо</div>'; return; }
+    el.innerHTML = tasks.map(t => `
+      <div class="ti">
+        <div class="tc ${t.done?'ck':''}" onclick="togT('${t.id}')">${t.done?'✓':''}</div>
+        <div style="flex:1">
+          <div style="font-size:.83rem;${t.done?'text-decoration:line-through;color:var(--mut)':''}">${t.text}</div>
+          ${t.date ? `<div style="font-size:.7rem;color:var(--mut)">📅 ${fmtD(t.date)}</div>` : ''}
+        </div>
+        <span class="badge ${t.priority==='high'?'b-sold':t.priority==='medium'?'b-book':'b-free'}">${t.priority==='high'?'🔴 Баланд':t.priority==='medium'?'🟡 Миёна':'🟢 Паст'}</span>
+        <button class="btn bd bsm" onclick="dlT('${t.id}')">🗑️</button>
+      </div>`).join('');
+  };
+
+  renderList(pnd, document.getElementById('tPnd'));
+  renderList(dn, document.getElementById('tDn'));
+}
+
+function addTask() {
+  const text = document.getElementById('tTxt').value.trim();
+  if (!text) { ntf('Матнро ворид кунед', 'err'); return; }
+  DB.tasks.push({ id: gid(), text, date: document.getElementById('tDt').value, priority: document.getElementById('tPr').value, done: false });
+  document.getElementById('tTxt').value = '';
+  saveDB(); rTsk(); ntf('Вазифа илова шуд ✅', 'ok');
+}
+function togT(id) { const t = DB.tasks.find(x => x.id===id); if(t){t.done=!t.done;saveDB();rTsk()} }
+function dlT(id) { DB.tasks=DB.tasks.filter(t=>t.id!==id); saveDB(); rTsk(); }
+
+// ================================================================
+// ANALYTICS
+// ================================================================
+function rAn() {
+  const totM = DB.contracts.reduce((s,c) => s+c.total_price, 0);
+  const paid = DB.payments.reduce((s,p) => s+p.amount, 0);
+  const allU = DB.buildings.flatMap(b => b.units||[]);
+  const sold = allU.filter(u => u.status==='sold').length;
+
+  document.getElementById('anSt').innerHTML = `
+    <div class="sc pu"><div class="sc-ic">💎</div><div class="sc-n">${fmt(totM)}</div><div class="sc-l">Умумии маблағ (сом)</div></div>
+    <div class="sc gr"><div class="sc-ic">✅</div><div class="sc-n">${fmt(paid)}</div><div class="sc-l">Дарёфтшуда (сом)</div></div>
+    <div class="sc rd"><div class="sc-ic">⚠️</div><div class="sc-n">${fmt(totM-paid)}</div><div class="sc-l">Қарзи умумӣ (сом)</div></div>
+    <div class="sc bl"><div class="sc-ic">📊</div><div class="sc-n">${allU.length>0?Math.round(sold/allU.length*100):0}%</div><div class="sc-l">Дараҷаи фурӯш</div></div>`;
+
+  const ms = {};
+  DB.payments.forEach(p => { const m = p.date?.substr(0,7)||'?'; ms[m] = (ms[m]||0) + p.amount; });
+  const mks = Object.keys(ms).sort().slice(-8);
+  const mmx = Math.max(...Object.values(ms), 1);
+  document.getElementById('anM').innerHTML = mks.length ? mks.map(m =>
+    `<div class="bi"><div class="bl2" style="font-size:.72rem">${m}</div>
+     <div class="bt"><div class="bf" style="width:${Math.round(ms[m]/mmx*100)}%;background:#2563eb"></div></div>
+     <div class="bv">${fmt(ms[m]/1000000)}M</div></div>`).join('') :
+    '<div style="text-align:center;color:var(--mut);padding:16px">Маълумот нест</div>';
+
+  document.getElementById('anB').innerHTML = DB.buildings.length ? DB.buildings.map(b => {
+    const u = b.units||[]; const sv = u.filter(x => x.status==='sold').length;
+    return `<div class="bi"><div class="bl2">${b.name}</div>
+      <div class="bt"><div class="bf" style="width:${Math.round(sv/Math.max(u.length,1)*100)}%;background:#22c55e"></div></div>
+      <div class="bv">${sv}/${u.length}</div></div>`;
+  }).join('') : '<div style="text-align:center;color:var(--mut);padding:16px">Бино нест</div>';
+
+  document.getElementById('anMo').innerHTML = `
+    <div class="bi"><div class="bl2">Умумӣ</div><div class="bt"><div class="bf" style="width:100%;background:#8b5cf6"></div></div><div class="bv">${fmt(totM/1000000)}M</div></div>
+    <div class="bi"><div class="bl2">Пардохт</div><div class="bt"><div class="bf" style="width:${totM>0?Math.round(paid/totM*100):0}%;background:#22c55e"></div></div><div class="bv">${fmt(paid/1000000)}M</div></div>
+    <div class="bi"><div class="bl2">Қарз</div><div class="bt"><div class="bf" style="width:${totM>0?Math.round((totM-paid)/totM*100):0}%;background:#ef4444"></div></div><div class="bv">${fmt((totM-paid)/1000000)}M</div></div>`;
+
+  document.getElementById('anG').innerHTML = `<div style="display:flex;flex-direction:column;gap:7px">
+    ${[['📋 Шартномаҳо', DB.contracts.length], ['👥 Мизоҷон', DB.clients.length],
+       ['🏢 Биноҳо', DB.buildings.length], ['💰 Пардохтҳо', DB.payments.length],
+       ['✅ Вазифа тамом', DB.tasks.filter(t=>t.done).length],
+       ['⏳ Вазифа боқӣ', DB.tasks.filter(t=>!t.done).length]
+    ].map(([l,v]) =>
+      `<div style="display:flex;justify-content:space-between;padding:8px;background:#f8fafc;border-radius:7px;font-size:.85rem">
+        <span style="color:var(--mut)">${l}</span><strong>${v}</strong></div>`
+    ).join('')}
+  </div>`;
+}
+
+// ================================================================
+// SMS
+// ================================================================
+function rSMS() {
+  const up = getUpcoming();
+  const now = new Date(); now.setHours(0,0,0,0);
+  document.getElementById('smsCl').innerHTML = up.slice(0,15).map(u => {
+    const d = new Date(u.next_date); d.setHours(0,0,0,0);
+    const days = Math.round((d-now)/86400000);
+    const sms = `Ассалому алейкум, ${u.client_name}! Пардохти моҳонаи шумо ${fmt(u.monthly)} сомонӣ то ${fmtD(u.next_date)} мӯҳлат дорад. Лутфан пардохт кунед. DomPay.`;
+    return `<div class="sms-i">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+        <div><strong>${u.client_name}</strong> · ${u.unit_no} · <span style="color:var(--mut);font-size:.78rem">${u.client_phone||'—'}</span></div>
+        <span class="badge ${days<0?'b-sold':days===0?'b-book':'b-free'}">${days<0?Math.abs(days)+' кун гузашт':days===0?'Имрӯз':days+' кун қолд'}</span>
+      </div>
+      <div style="font-size:.8rem;background:#fff;padding:9px;border-radius:7px;margin-bottom:7px;color:#374151;border:1px solid var(--brd)">${sms}</div>
+      <button class="btn bw bsm" onclick="cpSMS('${sms.replace(/'/g,"\\'")}','${u.client_name}')">📋 Нусха кардан</button>
+    </div>`;
+  }).join('') || '<div class="empty"><div class="empty-ic">✅</div>Ҳама пардохтҳо вақтдор!</div>';
+}
+
+function cpSMS(t, n) {
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(t).then(() => ntf(`SMS барои ${n} нусха шуд 📋`, 'ok'));
+  } else { ntf('Браузер иҷозат намедиҳад. Дастӣ нусха кунед.', 'warn'); }
+}
+
+// ================================================================
+// SETTINGS
+// ================================================================
+function rSets() {
+  document.getElementById('s_co').value = DB.settings.company||'';
+  document.getElementById('s_ph').value = DB.settings.phone||'';
+  document.getElementById('s_pr').value = DB.settings.price_m2||4200000;
+  document.getElementById('s_day').value = DB.settings.pay_day||15;
+  document.getElementById('prHint').textContent = `Нарх: ${fmt(DB.settings.price_m2||4200000)} сом/м² — барои биноҳои нав`;
+  document.getElementById('s_pr').addEventListener('input', function() {
+    document.getElementById('prHint').textContent = `Нарх: ${fmt(this.value)} сом/м²`;
+  });
+}
+
+function saveSets() {
+  DB.settings.company = document.getElementById('s_co').value;
+  DB.settings.phone = document.getElementById('s_ph').value;
+  DB.settings.price_m2 = parseFloat(document.getElementById('s_pr').value)||4200000;
+  DB.settings.pay_day = parseInt(document.getElementById('s_day').value)||15;
+  saveDB(); ntf('Танзимот захира шуд ✅', 'ok');
+}
+
+function expData() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(DB,null,2)], {type:'application/json'}));
+  a.download = `dompay-backup-${today()}.json`;
+  a.click(); ntf('Экспорт шуд ✅', 'ok');
+}
+
+function impData(e) {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = ev => {
+    try { DB = JSON.parse(ev.target.result); saveDB(); renderPage(curPage); ntf('Импорт шуд ✅', 'ok'); }
+    catch { ntf('Хатогӣ дар файл', 'err'); }
+  };
+  r.readAsText(f); e.target.value = '';
+}
+
+function clearAll() {
+  if (!confirm('ДИҚҚАТ! Ҳамаи маълумот тоза мешавад. Идома диҳем?')) return;
+  DB = { buildings:[], contracts:[], payments:[], clients:[], tasks:[], settings: DB.settings };
+  saveDB(); renderPage(curPage); ntf('Тоза шуд', 'warn');
+}
+
+// ================================================================
+// MODAL
+// ================================================================
+function closeM() { document.getElementById('mod').classList.remove('show'); }
+document.addEventListener('keydown', e => { if (e.key==='Escape') { closeM(); closeUM(); } });
+
+// ================================================================
+// NOTIFY
+// ================================================================
+function ntf(msg, type='inf') {
+  const n = document.createElement('div');
+  n.className = `notif ${type}`;
+  n.textContent = msg;
+  document.body.appendChild(n);
+  setTimeout(() => n.remove(), 3500);
+}
+
+// ================================================================
+// DEMO DATA
+// ================================================================
+function loadDemo() {
+  if (DB.buildings.length) return;
+
+  const pm2 = DB.settings.price_m2;
+  // Бино 1: 5 ошёна × 4 хона
+  const u1 = [];
+  const st1 = ['sold','sold','free','free','sold','free','booked','free','sold','debt','free','free','sold','free','free','free','free','free','free','free'];
+  let k = 0;
+  for (let f=5; f>=1; f--) for (let x=1; x<=4; x++) {
+    const area = [45, 60, 75, 85][x-1];
+    u1.push({ id:gid(), floor:f, no:`${f}0${x}`, rooms:x<=1?1:x<=2?2:x<=3?3:4, area, price: Math.round(area*pm2), status: st1[k++]||'free' });
+  }
+
+  // Бино 2: 8 ошёна × 5 хона (озод)
+  const u2 = [];
+  for (let f=8; f>=1; f--) for (let x=1; x<=5; x++) {
+    const area = [45, 55, 70, 80, 90][x-1];
+    u2.push({ id:gid(), floor:f, no:`${f}0${x}`, rooms:x<=1?1:x<=2?2:x<=3?3:x<=4?4:4, area, price: Math.round(area*pm2), status:'free' });
+  }
+
+  DB.buildings = [
+    { id:gid(), name:'1-бино', units: u1 },
+    { id:gid(), name:'2-бино', units: u2 }
+  ];
+
+  // Шартномаҳо
+  const demoClients = [
+    { n:'Шуҳрат Зайниддоев', p:'+992501234567' },
+    { n:'Далер Каримов', p:'+992907654321' },
+    { n:'Нилуфар Рашидова', p:'+992771234567' }
+  ];
+
+  demoClients.forEach((cl, i) => {
+    const soldUnit = u1.find(u => u.status==='sold' && !DB.contracts.find(c => c.unit_id===u.id));
+    if (!soldUnit) return;
+    const cid = gid();
+    const pr = soldUnit.price;
+    const mo = 24;
+    const ip = 30;
+    const startDate = new Date(2025, i, 15);
+    DB.contracts.push({
+      id: cid, client_name: cl.n, client_phone: cl.p,
+      unit_id: soldUnit.id, unit_no: soldUnit.no, building_name: '1-бино',
+      contract_date: `2025-0${i+1}-15`,
+      start_date: `2025-0${i+2}-01`,
+      total_price: pr, initial_pct: ip, months: mo, status: 'active'
+    });
+    DB.clients.push({ id:gid(), name:cl.n, phone:cl.p, note:'' });
+    // Пешпардохт
+    DB.payments.push({ id:gid(), contract_id:cid, amount:Math.round(pr*ip/100), date:`2025-0${i+1}-15`, type:'psh', note:'Пешпардохт' });
+    // Моҳона пардохтҳо
+    const monthly = Math.round((pr - pr*ip/100) / mo);
+    for (let m=0; m<i+2; m++) {
+      const pd = new Date(2025, i+1+m, 1);
+      DB.payments.push({ id:gid(), contract_id:cid, amount:monthly, date:pd.toISOString().split('T')[0], type:'monthly', note:'' });
+    }
+  });
+
+  DB.tasks = [
+    { id:gid(), text:'Бо Шуҳрат Зайниддоев тамос гирифтан — пардохти 3-юм', date:today(), priority:'high', done:false },
+    { id:gid(), text:'Санади хона №301 тайёр кардан', date:today(), priority:'medium', done:false },
+    { id:gid(), text:'Ҳисоботи моҳи феврал барои директор', date:'2026-02-28', priority:'medium', done:false },
+    { id:gid(), text:'Шартномаи нав бо Каримов', date:today(), priority:'low', done:true },
+  ];
+
+  saveDB();
+}
+
+// ================================================================
+// START
+// ================================================================
+loadDB();
+loadDemo();
+rDash();
+rSch(); // Badge update
+</script>
+</body>
+</html>
